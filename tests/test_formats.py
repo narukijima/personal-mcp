@@ -1,8 +1,11 @@
 """Synthetic export fixtures for the two text adapters."""
 
+import hashlib
+import json
 import unittest
 from copy import deepcopy
 
+from personal_mcp import data
 from personal_mcp.formats import messages
 
 
@@ -60,6 +63,60 @@ class Formats(unittest.TestCase):
         self.assertIsNone(second[1]["parent_id"])
         self.assertEqual(third[1]["parts"], ["line"])
 
+    def test_claude_empty_fields_round_trip_to_source(self):
+        blocks = [{"type": "text", "text": s} for s in ("  Fold\r\n", "", "e\u0301\t")]
+        thread = claude(text="", content=blocks)
+        thread["chat_messages"].append({
+            "uuid": "reply", "sender": "assistant", "text": "\tDone.\n", "content": [],
+        })
+        source = [{"uuid": "empty", "chat_messages": []}, thread]
+        raw = json.dumps(source, indent=2).encode()
+        state = {"versions": {}, "retired": {}}
+        items = data.ingest(state, "claude", raw, 0)["items"]
+        self.assertEqual([i["status"] for i in items], ["accepted", "accepted"])
+        replay = data.ingest(state, "claude", raw, 0)["items"]
+        self.assertEqual([i["status"] for i in replay], ["duplicate", "duplicate"])
+        records = data.selected(state, [i["version"] for i in items])
+        for index, record in enumerate(records):
+            self.assertEqual(len(record["sources"]), 1)
+            self.assertEqual(record["source_sha256"], hashlib.sha256(raw).hexdigest())
+            self.assertEqual(record["pointer"], f"/1/chat_messages/{index}")
+            _, row, field, pos = record["pointer"].split("/")
+            origin = source[int(row)]
+            msg = origin[field][int(pos)]
+            self.assertEqual(record["thread_id"], origin["uuid"])
+            self.assertEqual(record["message_id"], msg["uuid"])
+            self.assertEqual(record["role"], msg["sender"])
+            expected = [b["text"] for b in msg["content"]] if index == 0 else [msg["text"]]
+            self.assertEqual(record["parts"], expected)
+
+    def test_claude_empty_fields_do_not_bypass_holds(self):
+        block = {"type": "text", "text": "line"}
+        for text, content in (("", [block]), ("line", [])):
+            for fields, reason in [
+                ({"metadata": {"hidden": True}}, "restricted"),
+                ({"truncated": True}, "restricted"),
+                ({"role": "assistant"}, "ambiguous_role"),
+                ({"files": [{}]}, "unsupported_attachment"),
+                ({"body": "extra"}, "unsupported_content"),
+            ]:
+                with self.subTest(text=text, fields=fields):
+                    doc = claude(text=text, content=content, **fields)
+                    item, = messages("claude", [doc])
+                    self.assertEqual(item[1:], (None, reason))
+        for text, content, reason in [
+            (" ", [block], "conflicting_text"),
+            ("line\n", [block], "conflicting_text"),
+            ("line", [dict(block, text="")] * 2, "conflicting_text"),
+            ("", [], "missing_text"),
+            ("", [dict(block, text="")], "missing_text"),
+            ("", [block, dict(block, flags=["hidden"])], "unsupported_content"),
+            ("", [block, {"type": "tool_use"}], "unsupported_content"),
+        ]:
+            with self.subTest(text=text, content=content):
+                item, = messages("claude", [claude(text=text, content=content)])
+                self.assertEqual(item[1:], (None, reason))
+
     def test_reference_fields_only(self):
         ref = {"id": "ref", "name": "../note", "mimeType": "text/plain"}
         doc = chatgpt(metadata={"attachments": [dict(ref, url="https://invalid.example")]})
@@ -110,6 +167,8 @@ class Formats(unittest.TestCase):
             ("claude", claude(created_at="invalid")),
             ("claude", claude(parent_message_uuid="entry")),
             ("claude", claude(content={})), ("claude", claude(text=42)),
+            ("claude", claude(text=None, content=[{"type": "text", "text": "line"}])),
+            ("claude", claude(content=None)),
             ("claude", chatgpt()), ("chatgpt", claude()),
         ]:
             with self.subTest(product=product, doc=doc), self.assertRaises(ValueError):
@@ -133,6 +192,24 @@ class Formats(unittest.TestCase):
         item, = messages("claude", [claude(created_at=stamp, parent_message_uuid=marker)])
         self.assertEqual(item[1]["created_at"], stamp)
         self.assertEqual(item[1]["parent_id"], marker)
+
+    def test_visibility_and_incomplete_output(self):
+        for product, doc in [("claude", claude()), ("chatgpt", chatgpt())]:
+            doc["metadata"] = {"hidden": True}
+            self.assertEqual(list(messages(product, [doc]))[-1][1:], (None, "restricted"))
+        doc = chatgpt()
+        doc["mapping"]["a~/b"]["metadata"] = {"is_visually_hidden_from_conversation": True}
+        for product, sample in [
+            ("chatgpt", doc),
+            ("chatgpt", chatgpt(status="in_progress")),
+            ("chatgpt", chatgpt(metadata={"finish_details": {"type": "length"}})),
+            ("claude", claude(stop_reason="max_tokens")),
+            ("claude", claude(files=[{"file_name": "note", "truncated": True}])),
+        ]:
+            with self.subTest(product=product, sample=sample):
+                self.assertIsNone(list(messages(product, [sample]))[-1][1])
+        item, = messages("claude", [claude(text="Wait...")])
+        self.assertEqual(item[1]["parts"], ["Wait..."])
 
     def test_invalid_edges(self):
         for changes in ({"children": []}, {"children": ["a~/b", "a~/b"]},

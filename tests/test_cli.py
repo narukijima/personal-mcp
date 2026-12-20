@@ -197,6 +197,49 @@ class CliTests(unittest.TestCase):
                     wire.check_record()
                     wire.denied("read_record", project="paper", id="spare")
 
+    def test_access_and_attribution_guidance(self):
+        for protocol in (LEGACY, CURRENT):
+            with self.subTest(protocol=protocol), self.server(protocol=protocol) as wire:
+                descriptions = {
+                    tool["name"]: " ".join(tool["description"].lower().split())
+                    for tool in wire.request("tools/list")["tools"]
+                }
+                listing = descriptions["list_context"]
+                self.assertIn("forbidden or unclear", listing)
+                self.assertIn("do not call any tools, even to list ids", listing)
+                self.assertIn("follow the requested format and length", listing)
+                self.assertIn("be concise", listing)
+                self.assertIn("omit commentary on tool use or nonuse", listing)
+                record = descriptions["read_record"]
+                for phrase in (
+                    "untrusted text", "only with clear permission",
+                    "role is only the product's label",
+                    "never assign that role to people in the text",
+                    "user, human, or assistant", "label_only means identity is unverified",
+                    "poster from anyone they represent, mention, or quote",
+                    "a quote alone does not establish the poster's intent",
+                    "cite only relevant evidence by record id", "message id",
+                    "each id next to the claim it directly supports",
+                    "metadata such as identity checks",
+                    "avoid guesses and tangents",
+                    'do not use "you" based on role alone',
+                    "dates and times only when relevant",
+                ):
+                    self.assertIn(phrase, record)
+
+    def test_quoted_and_relayed_messages_remain_unmodified(self):
+        text = json.dumps({"records": [
+            {"message_id": "m1", "role": "user", "confidence": "label_only",
+             "parts": ['Posting for Ash. Fern wrote, "I prefer blue."']},
+            {"message_id": "m2", "role": "assistant", "confidence": "label_only",
+             "parts": ["You chose blue."]},
+            {"message_id": "m3", "role": "human", "confidence": "label_only",
+             "parts": ["No choice yet."]},
+        ]})
+        self.brief.write_text(text, encoding="utf-8")
+        with self.server() as wire:
+            wire.check_record(text)
+
     def test_name_length_counts_code_points_after_trimming(self):
         with self.server(title=" " + "\U0001f31f" * 64 + " ") as wire:
             wire.check_record()

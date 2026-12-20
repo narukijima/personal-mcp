@@ -61,7 +61,23 @@ def _check_tree(mapping, current):
 
 
 def _restricted(obj):
+    # Restrictions on a container also apply to its contents.
+    if _flagged(obj):
+        return True
+    metadata = obj.get("metadata")
+    return metadata is not None and _flagged(_expect(metadata, dict))
+
+
+def _flagged(obj):
     # Do not use another representation to bypass a visibility or tool flag.
+    if obj.get("status") in ("in_progress", "incomplete", "interrupted", "cancelled",
+                             "canceled", "failed", "truncated"):
+        return True
+    finish = obj.get("finish_details")
+    if isinstance(finish, dict) and finish.get("type") in ("length", "max_tokens", "content_filter"):
+        return True
+    if obj.get("stop_reason") in ("max_tokens", "model_context_window_exceeded", "length"):
+        return True
     flags = ("is_visually_hidden_from_conversation", "is_user_system_message",
              "hidden", "is_hidden", "truncated", "is_truncated", "is_deleted",
              "is_redacted", "is_injected", "is_injected_prompt")
@@ -77,6 +93,8 @@ def _references(obj, fields, keys):
     for field in fields:
         for entry in _expect(obj.get(field, []), list):
             _expect(entry, dict)
+            if _restricted(entry):
+                supported = False
             ref = {k: _expect(entry[k], str) for k in keys if entry.get(k) is not None}
             if not any(ref.get(k, "").strip() for k in keys[:2]):
                 supported = False
@@ -192,9 +210,10 @@ def _claude(thread, index):
         elif "parts" in msg or "body" in msg or meta.get("attachments") or meta.get("files"):
             reason = "unsupported_content"
         elif text is not None and not reason:
-            if "content" not in msg:
+            # An empty array has no blocks. Even a blank text block is explicit.
+            if not blocks:
                 parts = [text]
-            elif text != "".join(parts):
+            elif text != "" and text != "".join(parts):
                 reason = "conflicting_text"
         yield _record(
             pointer, reason, product="claude", thread_id=thread_id, message_id=message,

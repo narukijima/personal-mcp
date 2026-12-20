@@ -63,10 +63,20 @@ def load(data):
     if (envelope["sha256"] != digest(encode(state)) or state["format"] != FORMAT
             or not IDENTIFIER.fullmatch(state["scope"])):
         raise ValueError
+    if not isinstance(state["versions"], dict) or not isinstance(state["retired"], dict):
+        raise ValueError
     for version, entry in state["versions"].items():
-        if (digest(encode(entry["record"])) != version or not entry["sources"]
-                or identity(entry["record"]) in state["retired"]):
+        record, sources = entry["record"], entry["sources"]
+        if (not isinstance(record, dict) or not isinstance(sources, dict) or not sources
+                or digest(encode(record)) != version or identity(record) in state["retired"]):
             raise ValueError
+        for key, source in sources.items():
+            if not isinstance(source, dict):
+                raise ValueError
+            sha, pointer = source["source_sha256"], source["pointer"]
+            if (not all(isinstance(s, str) for s in (sha, pointer, source["imported_at"]))
+                    or not pointer.startswith("/") or digest(encode([sha, pointer])) != key):
+                raise ValueError
     return state
 
 
@@ -134,14 +144,18 @@ def selected(state, versions):
         record = entry["record"].copy()
         sources = sorted((s.copy() for s in entry["sources"].values()), key=lambda s: (
             s["imported_at"], s["source_sha256"], s["pointer"]))
-        # Only link to nodes explicitly selected from the same snapshot.
+        # Each source can have a different set of selected neighboring nodes.
         for source in sources:
             prefix = snapshot(record, source)
-            for obj, key in ((record, "parent_id"), (source, "current_node")):
-                if obj.get(key) is not None and (*prefix, obj[key]) not in visible:
-                    obj[key] = None
-                    obj[key + "_withheld"] = True
-        records.append(dict(record, version=version, **sources[0], sources=sources))
+            source["parent_id"] = record["parent_id"]
+            for key in ("parent_id", "current_node"):
+                if source.get(key) is not None and (*prefix, source[key]) not in visible:
+                    source[key] = None
+                    source[key + "_withheld"] = True
+        record.update(sources[0])
+        if any(s.get("parent_id_withheld") for s in sources):
+            record.update(parent_id=None, parent_id_withheld=True)
+        records.append(dict(record, version=version, sources=sources))
     return records
 
 

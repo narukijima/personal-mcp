@@ -177,6 +177,58 @@ class DataTests(unittest.TestCase):
         first = json.loads((self.root / "both.json").read_bytes())["records"][0]
         self.assertTrue(any(s.get("current_node_withheld") for s in first["sources"]))
 
+    def test_parent_visibility_is_specific_to_each_source(self):
+        versions = []
+        for text in ("Public", PRIVATE):
+            doc = branch()
+            doc["mapping"]["base"]["message"] = {
+                "id": "first", "author": {"role": "user"},
+                "content": {"content_type": "text", "parts": [text]}}
+            parent, child = self.ingest(doc, product="chatgpt")
+            versions.append(parent["version"])
+        self.data("export", self.store, "out.json", "--select", versions[0],
+                  "--select", child["version"])
+        raw = (self.root / "out.json").read_text()
+        self.assertNotIn(PRIVATE, raw)
+        first, last = json.loads(raw)["records"]
+        self.assertTrue(last["parent_id_withheld"])
+        for source in last["sources"]:
+            if source["source_sha256"] == first["source_sha256"]:
+                self.assertEqual(source["parent_id"], "base")
+            else:
+                self.assertIsNone(source["parent_id"])
+                self.assertTrue(source["parent_id_withheld"])
+
+    def test_invalid_store_shape_with_matching_checksum(self):
+        version = self.accept("Public")
+        good = self.store.read_bytes()
+        for field in ("versions", "retired", "sources", "observation"):
+            envelope = json.loads(good)
+            state = envelope["store"]
+            entry = state["versions"][version]
+            if field in state:
+                state[field] = []
+            elif field == "sources":
+                entry[field] = [PRIVATE]
+            else:
+                entry["sources"][next(iter(entry["sources"]))] = []
+            raw = json.dumps(state, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+            envelope["sha256"] = hashlib.sha256((raw + "\n").encode()).hexdigest()
+            bad = json.dumps(envelope).encode()
+            self.store.write_bytes(bad)
+            for args in (["list", self.store],
+                         ["export", self.store, "out.json", "--select", version],
+                         ["share", self.store, "out.txt", "--scope", "mill", "--select", version]):
+                result = subprocess.run([CLI, *args], cwd=self.root, env=self.env,
+                                        capture_output=True, timeout=test_cli.TIMEOUT)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stdout, b"")
+                self.assertTrue(result.stderr.startswith(b"Cannot complete request."))
+                self.assertNotIn(b"Traceback", result.stderr)
+                self.assertEqual(self.store.read_bytes(), bad)
+                self.assertFalse((self.root / "out.txt").exists())
+                self.assertFalse((self.root / "out.json").exists())
+
     def test_retire_covers_all_revisions_of_one_identity_only(self):
         old = self.accept("Once")
         new = self.accept("Twice")

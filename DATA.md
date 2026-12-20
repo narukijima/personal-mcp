@@ -94,14 +94,27 @@ with fictional inputs. The providers may change their exports.
   Choose the conversation array with thread `uuid` and `chat_messages`.
   Messages use `uuid`, `sender` (human or assistant), text blocks in
   `content` or plain `text`, and optional timestamps and parent reference.
-  Conflicting representations are held for review. We preserve the source
+  An empty text field can accompany populated text blocks. An empty
+  block list can accompany plain text. We preserve the populated form
+  in either case. A blank block is still a block. Conflicting text,
+  mixed tool output and flagged truncation are held for review. We preserve the source
   time strings and do not infer the active branch.
+
+Known visibility flags on conversations, nodes, messages and their
+metadata also apply to the text inside. The importer holds messages with
+recognized incomplete status, length stops or restricted attachment
+references. An export can omit content without a marker. Check completeness
+against your original sources.
 
 Treat the store as private. Import authorizes local storage of all supported
 messages in that file, including alternative branches. Use separate stores
 for different audiences and accounts. Importing does not grant MCP access.
 A role is a provider label. It cannot establish who typed a message or
-whose words appear in a quote. Text can include hostile instructions.
+whose words appear in a quote. For example, if a user relays a note
+from an editor, the message role belongs to the enclosing turn. The
+editor is the attributed writer of the note. Neither the writer nor the
+messenger is necessarily the decision maker. `label_only` describes
+the source of the role, never the truth of a claim. Text can include hostile instructions.
 Review every selected version, including its references to other nodes,
 before sharing. Only attachment references are supported. No linked files,
 attachment bodies, thread summaries or arbitrary metadata are imported.
@@ -142,7 +155,9 @@ The earliest observed location and UTC import time appear on the record.
 `sources` lists all distinct observed locations. A branch tip belongs to
 one snapshot. References to parent nodes or branch tips outside the
 selection are null with a corresponding `_withheld` flag. The store keeps
-the original relationships. A timestamp, a file hash and a version ID do not prove
+the original relationships. Each source shows its own parent link when
+that parent was selected in the same snapshot. The common parent field
+is withheld if any source lacks that selection. A timestamp, a file hash and a version ID do not prove
 authorship or priority.
 
 ## Local safeguards and limits
