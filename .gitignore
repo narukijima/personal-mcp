@@ -1,0 +1,24 @@
+# Local inputs and configuration
+.env
+.env.*
+private/
+.personal-mcp/
+*.local.*
+.DS_Store
+
+# Build and test output
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+node_modules/
+build/
+dist/
+coverage/
+*.tgz
+*.log

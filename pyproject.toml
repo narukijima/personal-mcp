@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "personal-mcp"
+version = "0.1.0"
+description = "Read selected local records and bundled skills over MCP stdio."
+readme = "README.md"
+authors = [{name = "Naru Kijima"}]
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = ["mcp==2.3.0"]
+
+[project.urls]
+Repository = "https://github.com/narukijima/personal-mcp"
+
+[project.scripts]
+personal-mcp = "personal_mcp.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+packages = ["personal_mcp"]
+include-package-data = false
+
+[tool.setuptools.package-data]
+personal_mcp = [
+    "skills/decide-like-me/SKILL.md",
+    "skills/personal-context/SKILL.md",
+    "skills/work-like-me/SKILL.md",
+    "skills/write-like-me/SKILL.md",
+]
