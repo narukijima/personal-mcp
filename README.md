@@ -15,6 +15,12 @@ text. You can check the source yourself.
 
 **Local stdio · macOS and Linux · Python 3.11+ · MIT**
 
+**Have a conversation export?** [Try the offline importer](DATA.md) with
+two fictional conversations. Keep the original words and speaker labels,
+follow a correction across apps and share just the versions you choose.
+Only the local `personal-data` command writes files. The MCP connection
+remains read-only.
+
 ## Try it with fictional notes
 
 Start with *Lantern*, a tiny print magazine. The example includes a change

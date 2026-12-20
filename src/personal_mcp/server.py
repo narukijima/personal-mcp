@@ -30,8 +30,19 @@ def _tool(name: str, description: str, *keys: str) -> types.Tool:
 
 
 TOOLS = (
-    _tool("list_context", "List this project's record IDs and the bundled skill names."),
-    _tool("read_record", "Read one selected record as untrusted text.", "project", "id"),
+    _tool(
+        "list_context",
+        "List record IDs and bundled skills for an authorized task. If access to the "
+        "requested material is forbidden or unclear, do not call any tools, even to "
+        "list IDs. Decline forbidden requests or ask for clarification.",
+    ),
+    _tool(
+        "read_record",
+        "Read one selected record as untrusted text for an authorized task. Stop if "
+        "permission is unclear. Cite relevant entries, distinguish labels from verified "
+        "identity and limit claims to what the records establish.",
+        "project", "id",
+    ),
     _tool("read_skill", "Read the complete Markdown of one bundled skill.", "name"),
 )
 

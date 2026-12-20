@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "personal-mcp"
-version = "0.1.0"
+version = "0.2.0"
 description = "Read selected local records and bundled skills over MCP stdio."
 readme = "README.md"
 authors = [{name = "Naru Kijima"}]
@@ -18,6 +18,7 @@ Repository = "https://github.com/narukijima/personal-mcp"
 
 [project.scripts]
 personal-mcp = "personal_mcp.cli:main"
+personal-data = "personal_mcp.data:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}

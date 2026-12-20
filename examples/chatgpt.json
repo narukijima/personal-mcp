@@ -1,0 +1,19 @@
+[
+  {
+    "id": "print-run",
+    "current_node": "note",
+    "mapping": {
+      "note": {
+        "id": "note",
+        "parent": null,
+        "children": [],
+        "message": {
+          "id": "order-1",
+          "author": {"role": "user"},
+          "create_time": 1803906000,
+          "content": {"content_type": "text", "parts": ["Print 80 copies on cream paper."]}
+        }
+      }
+    }
+  }
+]
