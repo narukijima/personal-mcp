@@ -22,8 +22,8 @@ revision. The next helper selects only these two example messages. It stops
 if either has multiple versions or a message is missing.
 
 ```sh
-python - "$store" "$desk" <<'PY'
-import json, subprocess, sys
+reviewed=$(python - "$store" "$desk" <<'PY'
+import hashlib, json, subprocess, sys
 from pathlib import Path
 
 store, desk = sys.argv[1:]
@@ -34,25 +34,33 @@ for product, thread, message in [("chatgpt", "print-run", "order-1"),
     version, = [i["version"] for i in items if
                 (i["product"], i["thread_id"], i["message_id"]) == (product, thread, message)]
     selection.extend(["--select", version])
-subprocess.run(["personal-data", "export", store, desk + "/review.json", *selection], check=True)
-print(Path(desk, "review.json").read_text(encoding="utf-8"))
+receipt = json.loads(subprocess.check_output(
+    ["personal-data", "export", store, desk + "/review.json", *selection]))
+review = Path(desk, "review.json").read_bytes()
+if hashlib.sha256(review).hexdigest() != receipt["sha256"]:
+    raise SystemExit("Export changed before review.")
+print(review.decode("utf-8"), file=sys.stderr)
+print(receipt["sha256"])
 PY
+) && printf 'Review digest: %s\n' "$reviewed"
 ```
 
 Check the text, references and identifiers. When you approve both messages,
-run this block in the same shell. It uses the version IDs and SHA-256 of
-your reviewed file. A change to the selection or its sources will stop the
+run this block in the same shell. Keep the review digest in the shell
+variable set by the first block. A change to the selection or its sources will stop the
 command. Use a new output path each time.
 
 ```sh
-python - "$store" "$desk" <<'PY'
+python - "$store" "$desk" "$reviewed" <<'PY'
 import hashlib, json, subprocess, sys
 from pathlib import Path
 
-store, desk = sys.argv[1:]
+store, desk, expected = sys.argv[1:]
 review = Path(desk, "review.json").read_bytes()
+if hashlib.sha256(review).hexdigest() != expected:
+    raise SystemExit("Review changed. Stop and review a fresh export.")
 args = ["personal-data", "share", store, desk + "/order.txt", "--scope", "print",
-        "--reviewed", hashlib.sha256(review).hexdigest()]
+        "--reviewed", expected]
 for record in json.loads(review)["records"]:
     args.extend(["--select", record["version"]])
 subprocess.run(args, check=True)
@@ -159,7 +167,9 @@ one snapshot. References to parent nodes or branch tips outside the
 selection are null with a corresponding `_withheld` flag. The store keeps
 the original relationships. Each source shows its own parent link when
 that parent was selected in the same snapshot. The common parent field
-is withheld if any source lacks that selection. A timestamp, a file hash and a version ID do not prove
+is withheld if any source lacks that selection. A Claude parent UUID
+that occurs more than once in the same conversation snapshot is also
+withheld, even if you select one of the versions. A timestamp, a file hash and a version ID do not prove
 authorship or priority.
 
 ## Share a compact transcript

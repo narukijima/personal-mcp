@@ -1,6 +1,7 @@
 """Read a limited set of conversation exports, without file or network access."""
 
 import math
+from collections import Counter
 from collections.abc import Iterator
 from datetime import datetime
 
@@ -171,7 +172,10 @@ def _chatgpt(thread, index):
 def _claude(thread, index):
     thread_id = _identifier(thread.get("uuid"))
     parents = {}
-    for i, msg in enumerate(_expect(thread.get("chat_messages"), list)):
+    messages = _expect(thread.get("chat_messages"), list)
+    # Count all occurrences, including held messages and forward references.
+    counts = Counter(_identifier(_expect(m, dict).get("uuid")) for m in messages)
+    for i, msg in enumerate(messages):
         pointer = f"/{index}/chat_messages/{i}"
         message = _identifier(_expect(msg, dict).get("uuid"))
         parent = msg.get("parent_message_uuid")
@@ -219,6 +223,7 @@ def _claude(thread, index):
             pointer, reason, product="claude", thread_id=thread_id, message_id=message,
             role=role, parts=parts, attachments=refs, created_at=created,
             updated_at=updated, parent_id=parent,
+            **({"ambiguous_parent": True} if parent and counts[parent] > 1 else {}),
         )
     _check_cycles(parents)
 

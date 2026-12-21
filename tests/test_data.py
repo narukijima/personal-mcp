@@ -346,6 +346,53 @@ class DataTests(unittest.TestCase):
                 self.assertFalse((self.root / "out.txt").exists())
                 self.assertFalse((self.root / "out.json").exists())
 
+    def test_duplicate_parent_uuid_never_implies_a_particular_revision(self):
+        doc = thread("First version")
+        doc["chat_messages"].extend([
+            {"uuid": "answer", "parent_message_uuid": "bell",
+             "sender": "assistant", "text": "Agreed."},
+            {"uuid": "bell", "sender": "human", "text": "Second version"},
+        ])
+        first, reply, second = self.ingest(doc)
+        for i, parent in enumerate((first, second)):
+            for mode in ([], ["--transcript"]):
+                path = self.root / f"pair-{i}-{len(mode)}.txt"
+                self.data("share", self.store, path, "--scope", "mill", *mode,
+                           "--select", parent["version"], "--select", reply["version"])
+                chosen, child = json.loads(path.read_bytes())["records"]
+                self.assertEqual(chosen["version"], parent["version"])
+                ref, = child["sources"]
+                self.assertIsNone(ref["parent_id"])
+                self.assertTrue(ref["parent_id_withheld"])
+                if not mode:
+                    self.assertIsNone(child["parent_id"])
+        # A later unambiguous snapshot can still support the same link.
+        doc["chat_messages"].pop()
+        _, same = self.ingest(doc)
+        self.assertEqual(same["version"], reply["version"])
+        self.data("export", self.store, "both.json", "--select", first["version"],
+                  "--select", reply["version"])
+        child = json.loads((self.root / "both.json").read_bytes())["records"][1]
+        self.assertIsNone(child["parent_id"])
+        self.assertCountEqual([s["parent_id"] for s in child["sources"]], [None, "bell"])
+
+    def test_held_duplicate_parent_is_also_ambiguous(self):
+        doc = thread("First version")
+        doc["chat_messages"].extend([
+            {"uuid": "answer", "parent_message_uuid": "bell",
+             "sender": "assistant", "text": "Agreed."},
+            {"uuid": "bell", "sender": "human", "text": HELD, "hidden": True},
+        ])
+        first, reply, hidden = self.ingest(doc)
+        self.assertEqual(hidden["status"], "held")
+        self.data("export", self.store, "both.json", "--select", first["version"],
+                  "--select", reply["version"])
+        raw = (self.root / "both.json").read_text()
+        self.assertNotIn(HELD, raw)
+        child = json.loads(raw)["records"][1]
+        self.assertIsNone(child["parent_id"])
+        self.assertTrue(child["sources"][0]["parent_id_withheld"])
+
     def test_retire_covers_all_revisions_of_one_identity_only(self):
         old = self.accept("Once")
         new = self.accept("Twice")

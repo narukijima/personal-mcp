@@ -103,6 +103,8 @@ def ingest(state, product, data, size):
         observation = dict(source_sha256=source, pointer=pointer, imported_at=now)
         if "current_node" in record:
             observation["current_node"] = record.pop("current_node")
+        if record.pop("ambiguous_parent", False):
+            observation["parent_id_withheld"] = True
         raw = encode(record)
         version = digest(raw)
         item["version"] = version
@@ -119,6 +121,8 @@ def ingest(state, product, data, size):
             if size > STORE_LIMIT:
                 raise ValueError
             locations[key] = observation
+        elif observation.get("parent_id_withheld"):
+            locations[key]["parent_id_withheld"] = True
     return {"source_sha256": source, "items": items}
 
 
@@ -139,6 +143,20 @@ def selected(state, versions):
         for observation in entry["sources"].values():
             visible.add((*snapshot(record, observation), node))
 
+    # Older stores lack the ambiguity marker. A different revision in the
+    # same source array can make a selected parent UUID ambiguous as well.
+    if any(e["record"]["product"] == "claude" for e in entries):
+        seen = set()
+        for entry in state["versions"].values():
+            record = entry["record"]
+            if record["product"] == "claude":
+                for observation in entry["sources"].values():
+                    ref = (*snapshot(record, observation), record["message_id"])
+                    if ref in seen:
+                        visible.discard(ref)
+                    elif ref in visible:
+                        seen.add(ref)
+
     records = []
     for version, entry in zip(versions, entries):
         record = entry["record"].copy()
@@ -149,7 +167,9 @@ def selected(state, versions):
             prefix = snapshot(record, source)
             source["parent_id"] = record["parent_id"]
             for key in ("parent_id", "current_node"):
-                if source.get(key) is not None and (*prefix, source[key]) not in visible:
+                if source.get(key) is not None and (
+                    source.get(key + "_withheld") or (*prefix, source[key]) not in visible
+                ):
                     source[key] = None
                     source[key + "_withheld"] = True
         record.update(sources[0])
