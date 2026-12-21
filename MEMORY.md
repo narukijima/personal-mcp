@@ -48,11 +48,13 @@ disposable local test account for the walkthrough. These commands create
 its one registration. Run them in the repository root in an interactive
 terminal. For this example restore only the data directory, never the home.
 
+Run this block as a unit. If it fails, stop before the next step.
+
 ```sh
-mkdir -m 700 "$HOME/garden-data"
-personal-memory init desk "$HOME/garden-data"
-personal-memory edit desk examples/memory.json
-personal-memory edit desk examples/memory-change.json
+mkdir -m 700 "$HOME/garden-data" &&
+personal-memory init desk "$HOME/garden-data" &&
+personal-memory edit desk examples/memory.json &&
+personal-memory edit desk examples/memory-change.json &&
 personal-memory inspect desk
 ```
 
@@ -168,7 +170,10 @@ An oversized result fails explicitly. Split the selection. If one item
 alone exceeds the limit, the owner must narrow grants or divide the item
 where meaning permits. There is no truncation, cursor or unrestricted
 source reader. The four [skills](README.md#four-skills-two-ways-to-use-them)
-remain available as resources and through `read_skill`.
+remain available as resources and through `read_skill`. If a skill
+asks you to list records, use `memory_state` for the permitted project
+and requested items. Cite the returned message IDs. Ask for missing
+evidence without guessing what the connection withholds.
 
 ## Prepare a private proposal
 

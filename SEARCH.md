@@ -16,13 +16,15 @@ Install from the [checkout](README.md#try-it-with-fictional-notes). Run the
 following in one shell from its root. Use a fresh private directory outside
 the repository. These examples require no network after installation.
 
+Run this block as a unit. If it fails, stop before the next step.
+
 ```sh
-desk=$(mktemp -d)
-desk=$(cd "$desk" && pwd -P)
-store="$desk/orders.json"
-allow="$desk/selection.json"
-personal-data init "$store" --scope print
-personal-data import "$store" chatgpt examples/chatgpt.json
+desk=$(mktemp -d) &&
+desk=$(cd "$desk" && pwd -P) &&
+store="$desk/orders.json" &&
+allow="$desk/selection.json" &&
+personal-data init "$store" --scope print &&
+personal-data import "$store" chatgpt examples/chatgpt.json &&
 personal-data import "$store" claude examples/claude.json
 ```
 

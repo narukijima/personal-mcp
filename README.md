@@ -37,12 +37,16 @@ The full export remains available for checking the import history. The importer 
 Start with *Lantern*, a tiny print magazine. The example includes a change
 of ink, a withdrawn paper choice, and two conflicting print orders.
 
+The clone below follows the default branch. For 0.4.0 specifically,
+follow the release instructions for the verified source ZIP and wheel.
+Run this block as a unit. If it fails, stop before the next step.
+
 ```sh
-git clone https://github.com/narukijima/personal-mcp.git
-cd personal-mcp
-python3 -m venv .venv
-. .venv/bin/activate
-python -m pip install .
+git clone https://github.com/narukijima/personal-mcp.git &&
+cd personal-mcp &&
+python3 -m venv .venv &&
+. .venv/bin/activate &&
+python -m pip install . &&
 personal-mcp --help
 ```
 
@@ -115,6 +119,9 @@ Label quotes and editor comments on separate lines. [See the example](examples/l
 These are writing conventions. Any plain text works, in any language.
 
 ## Four skills, two ways to use them
+
+Keep the [license](LICENSE) with any skill you redistribute. Individual
+skill packages include it. The combined archive has one top-level copy.
 
 | Skill | When to use it |
 | --- | --- |

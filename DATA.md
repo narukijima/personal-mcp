@@ -7,13 +7,15 @@ Install [Personal MCP](README.md#try-it-with-fictional-notes) first. From the
 checkout, run the following in a shell with your environment active. It
 creates a new private directory and uses only the two fictional examples.
 
+Run this block as a unit. If it fails, stop before the next step.
+
 ```sh
-desk=$(mktemp -d)
-desk=$(cd "$desk" && pwd -P)
-store="$desk/orders.json"
-personal-data init "$store" --scope print
-personal-data import "$store" chatgpt examples/chatgpt.json
-personal-data import "$store" claude examples/claude.json
+desk=$(mktemp -d) &&
+desk=$(cd "$desk" && pwd -P) &&
+store="$desk/orders.json" &&
+personal-data init "$store" --scope print &&
+personal-data import "$store" chatgpt examples/chatgpt.json &&
+personal-data import "$store" claude examples/claude.json &&
 personal-data list "$store"
 ```
 
@@ -180,7 +182,7 @@ replace `VERSION` with a version from `list` and `SHA256` with the digest
 from the export receipt after reviewing the new JSON.
 
 ```sh
-personal-data export "$store" "$desk/turn.json" --transcript --select VERSION
+personal-data export "$store" "$desk/turn.json" --transcript --select VERSION &&
 personal-data share "$store" "$desk/turn.txt" --scope print --transcript --select VERSION --reviewed SHA256
 ```
 
