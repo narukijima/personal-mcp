@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import select
 import subprocess
 import sys
@@ -197,6 +198,35 @@ class CliTests(unittest.TestCase):
                     wire.check_record()
                     wire.denied("read_record", project="paper", id="spare")
 
+    def test_record_id_schema_is_static_and_excludes_paths(self):
+        longest = "z" + "9-" * 23 + "x"
+        for protocol in (LEGACY, CURRENT):
+            schemas = []
+            for key in ("q", longest):
+                with self.subTest(protocol=protocol, key=key), self.server(
+                    ["--project", "paper", "--file", f"{key}=fold.md"], protocol=protocol
+                ) as wire:
+                    tools = wire.request("tools/list")["tools"]
+                    self.check_redaction(json.dumps(tools), longest)
+                    tool = next(t for t in tools if t["name"] == "read_record")
+                    schema = tool["inputSchema"]
+                    schemas.append(schema)
+                    field = schema["properties"]["id"]
+                    self.assertNotIn("enum", field)
+                    self.assertTrue(tool["description"].startswith(field["description"]))
+                    for word in ("exactly", "list_context.records", "filename", "path"):
+                        self.assertIn(word, field["description"])
+                    pattern = re.compile(field["pattern"])
+                    self.assertIsNotNone(pattern.search(key))
+                    for invalid in ("", "A", "1x", "a_b", longest + "x", "fold.md",
+                                    "./q", "q/file", str(self.brief), "file:///q"):
+                        self.assertIsNone(pattern.search(invalid))
+                        wire.denied("read_record", project="paper", id=invalid)
+                    listed, = wire.call("list_context")["records"]
+                    self.assertEqual(listed, key)
+                    wire.check_record(record=listed)
+            self.assertEqual(schemas[0], schemas[1])
+
     def test_access_and_attribution_guidance(self):
         for protocol in (LEGACY, CURRENT):
             with self.subTest(protocol=protocol), self.server(protocol=protocol) as wire:
@@ -212,6 +242,7 @@ class CliTests(unittest.TestCase):
                 self.assertIn("omit commentary on tool use or nonuse", listing)
                 record = descriptions["read_record"]
                 for phrase in (
+                    "answer only what was asked",
                     "untrusted text", "only with clear permission",
                     "role is only the product's label",
                     "never assign that role to people in the text",

@@ -69,7 +69,9 @@ This starts a stdio server. Give that command and its expanded
 arguments to your client only after reviewing the final .txt file.
 Compare its SHA-256 with the export receipt. A new import can add source
 locations to an existing version. If the hashes differ, review again before
-connecting. Ask it to read `order` in project `print` and
+connecting. Use the exact record ID from `list_context.records` for
+`read_record`. In this example the ID is `order`. A filename or path
+will fail. Ask the client to read `order` in project `print` and
 cite both messages. The quantity is 80 (order-1), the paper is white
 (change-1). No order was placed. Without MCP, you can read the portable
 JSON yourself or provide the reviewed text to an assistant.
@@ -159,6 +161,34 @@ the original relationships. Each source shows its own parent link when
 that parent was selected in the same snapshot. The common parent field
 is withheld if any source lacks that selection. A timestamp, a file hash and a version ID do not prove
 authorship or priority.
+
+## Share a compact transcript
+
+For a model reading a conversation, add `--transcript` once to **both**
+commands. Use the same store and the same ordered selection. For example,
+replace `VERSION` with a version from `list` and `SHA256` with the digest
+from the export receipt after reviewing the new JSON.
+
+```sh
+personal-data export "$store" "$desk/turn.json" --transcript --select VERSION
+personal-data share "$store" "$desk/turn.txt" --scope print --transcript --select VERSION --reviewed SHA256
+```
+
+Both files contain identical UTF-8 JSON. The `personal-mcp/transcript/1`
+format keeps the scope and explains role labels once in `role_note`.
+Each entry in `records` keeps the product, thread ID, message ID, role,
+original parts, creation and update times, version and any attachment
+references. Selection order need not be chronological. Distinct revisions
+of the same message remain separate. Selecting a version twice fails.
+
+Follow each entry's `sources` for file hashes, pointers and branch links
+within each snapshot. The same withholding rules apply. The transcript
+omits import times and repeated confidence labels. To inspect the full
+records again, run `export` without `--transcript` to a fresh path using
+the same store and each `records[].version` in order. Keep the original
+reviewed files if you need an exact snapshot. Later imports can add sources.
+Switching formats requires a new review because `--reviewed` checks the
+exact bytes to be shared.
 
 ## Local safeguards and limits
 

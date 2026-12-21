@@ -19,8 +19,8 @@ class TooLarge(ValueError):
     pass
 
 
-def encode(obj):
-    return (json.dumps(obj, ensure_ascii=False, sort_keys=True, allow_nan=False,
+def encode(obj, *, sort_keys=True):
+    return (json.dumps(obj, ensure_ascii=False, sort_keys=sort_keys, allow_nan=False,
                        separators=(",", ":")) + "\n").encode("utf-8")
 
 
@@ -159,6 +159,33 @@ def selected(state, versions):
     return records
 
 
+def transcript(scope, records):
+    """Project only the already filtered selection, with role next to the original text."""
+    fields = ("product", "thread_id", "message_id", "role", "parts",
+              "created_at", "updated_at", "version")
+    source_fields = ("source_sha256", "pointer", "parent_id", "parent_id_withheld",
+                     "current_node", "current_node_withheld")
+    turns = []
+    for record in records:
+        turn = {key: record[key] for key in fields}
+        if record["attachments"]:
+            turn["attachments"] = record["attachments"]
+        if "node_id" in record:
+            turn["node_id"] = record["node_id"]
+        turn["sources"] = [
+            {key: source[key] for key in source_fields if key in source}
+            for source in record["sources"]
+        ]
+        turns.append(turn)
+    return encode({
+        "format": "personal-mcp/transcript/1",
+        "scope": scope,
+        "role_note": "Role is the product's message label (user, human or assistant). "
+                     "It cannot verify names in the text, the poster's identity or authorship.",
+        "records": turns,
+    }, sort_keys=False)
+
+
 def run(args):
     action = args.action
     with target(args.store, ".json", lock=True) as (directory, leaf):
@@ -193,7 +220,10 @@ def run(args):
                 if share and args.scope != state["scope"]:
                     raise ValueError
                 records = selected(state, args.select)
-                payload = encode(dict(format=FORMAT, scope=state["scope"], records=records))
+                if getattr(args, "transcript", False):
+                    payload = transcript(state["scope"], records)
+                else:
+                    payload = encode(dict(format=FORMAT, scope=state["scope"], records=records))
                 if share and len(payload) > MAX_BYTES:
                     raise TooLarge
                 if share and args.reviewed is not None and args.reviewed != [digest(payload)]:
@@ -225,6 +255,8 @@ def arguments():
             command.add_argument("input", metavar="INPUT.json")
         if action in ("export", "share"):
             command.add_argument("output", metavar="NEW.txt" if action == "share" else "NEW.json")
+            command.add_argument("--transcript", action="count", default=0,
+                                 help="Write compact conversation JSON with source references")
         if action == "share":
             command.add_argument("--reviewed", action="append", metavar="SHA256",
                                  help="Require the exact bytes of a reviewed export")
@@ -233,6 +265,8 @@ def arguments():
         if action in ("export", "share", "retire"):
             command.add_argument("--select", required=True, action="append", metavar="VERSION")
     args = parser.parse_args()
+    if getattr(args, "transcript", 0) > 1:
+        raise ValueError
     if hasattr(args, "scope"):
         args.scope, = args.scope
         if not IDENTIFIER.fullmatch(args.scope):

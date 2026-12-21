@@ -18,8 +18,9 @@ text. You can check the source yourself.
 **Have a conversation export?** [Try the offline importer](DATA.md) with
 two fictional conversations. Keep the original words and speaker labels,
 follow a correction across apps and share just the versions you choose.
-Only the local `personal-data` command writes files. The MCP connection
-remains read-only.
+Use `--transcript` on both export and share for a shorter reading copy.
+The full export remains available for checking the import history. Only
+the local `personal-data` command writes files. MCP stays read-only.
 
 ## Try it with fictional notes
 

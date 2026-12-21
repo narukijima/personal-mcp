@@ -6,6 +6,9 @@ import os
 import subprocess
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
+
+from personal_mcp import data
 
 if __package__:
     from . import test_cli
@@ -136,6 +139,120 @@ class DataTests(unittest.TestCase):
                 wire.denied("read_record", project="mill", id="vault")
         with self.server() as restarted:
             restarted.denied("read_record", project="mill", id="sound")
+
+    def test_transcript_keeps_each_turn_and_links_back_to_full_records(self):
+        original = self.accept('Reed wrote, "Ring once."')
+        note = thread("Ring twice.")
+        note["chat_messages"][0].update(updated_at=WHEN, files=[{"file_name": "score.pdf"}])
+        revised, _ = self.ingest(note, thread(PRIVATE, "attic"))
+        doc = branch()
+        doc["mapping"]["tip"]["message"].update(
+            create_time=0, update_time=2.5, metadata={"attachments": [{"id": "tune"}]})
+        doc["current_node"] = "tip"
+        _, reply = self.ingest(doc, product="chatgpt")
+        versions = [original, reply["version"], revised["version"]]
+        args = [arg for v in versions for arg in ("--select", v)]
+        before = self.store.read_bytes()
+        export = self.root / "out.json"
+        shared = self.root / "out.txt"
+        receipt = self.data("export", self.store, export, "--transcript", *args)
+        raw = export.read_bytes()
+        self.assertEqual(receipt, {"records": 3, "bytes": len(raw),
+                                   "sha256": hashlib.sha256(raw).hexdigest()})
+        self.assertEqual(self.data("share", self.store, shared, "--scope", "mill",
+                                   "--transcript", "--reviewed", receipt["sha256"], *args), receipt)
+        self.assertEqual(shared.read_bytes(), raw)
+        self.assertNotIn(PRIVATE.encode(), raw)
+        packet = json.loads(raw)
+        self.assertEqual(set(packet), {"format", "scope", "role_note", "records"})
+        self.assertEqual(packet["format"], "personal-mcp/transcript/1")
+        self.assertEqual(packet["scope"], "mill")
+        for phrase in ("product", "cannot verify", "names", "poster's identity", "authorship"):
+            self.assertIn(phrase, packet["role_note"])
+        turns = packet["records"]
+        self.assertEqual([t["version"] for t in turns], versions)
+        self.assertEqual([t["role"] for t in turns], ["human", "assistant", "human"])
+        self.assertEqual([t["parts"] for t in turns],
+                         [['Reed wrote, "Ring once."'], PARTS, ["Ring twice."]])
+        self.assertEqual(turns[1]["attachments"], [{"id": "tune"}])
+        self.assertEqual(turns[2]["attachments"], [{"file_name": "score.pdf"}])
+
+        # Existing Python callers can still request the full export without a new attribute.
+        full = self.root / "full.json"
+        data.run(SimpleNamespace(action="export", store=str(self.store), output=str(full),
+                                 select=[t["version"] for t in turns]))
+        self.assertLess(len(raw), full.stat().st_size)
+        for turn, record in zip(turns, json.loads(full.read_bytes())["records"], strict=True):
+            self.assertEqual(record["confidence"], "label_only")
+            for field in ("product", "thread_id", "message_id", "role", "parts",
+                          "created_at", "updated_at", "version"):
+                self.assertEqual(turn[field], record[field])
+            self.assertEqual(turn.get("node_id"), record.get("node_id"))
+            self.assertEqual(turn.get("attachments", []), record["attachments"])
+            self.assertNotIn("confidence", turn)
+            self.assertNotIn("imported_at", turn)
+            self.assertNotIn("source_sha256", turn)
+            for ref, source in zip(turn["sources"], record["sources"], strict=True):
+                self.assertTrue(source.pop("imported_at"))
+                self.assertEqual(ref, source)
+        self.assertEqual(self.store.read_bytes(), before)
+        for protocol in (test_cli.LEGACY, test_cli.CURRENT):
+            with self.server(["--project", "mill", "--file", "sound=out.txt"],
+                             protocol=protocol) as wire:
+                wire.check_record(raw.decode(), project="mill", record="sound")
+
+    def test_transcript_review_binds_format_selection_order_and_sources(self):
+        first = self.accept("One")
+        second = self.accept("Two")
+        a, b = ["--select", first], ["--select", second]
+        export = ["export", self.store]
+        full = self.data(*export, "full.json", *a, *b)["sha256"]
+        review = self.data(*export, "out.json", "--transcript", *a, *b)["sha256"]
+        share = ["share", self.store, "out.txt", "--scope", "mill"]
+        for args in (
+            ["--reviewed", review, *a, *b],
+            ["--transcript", "--reviewed", full, *a, *b],
+            ["--transcript", "--reviewed", review, *b, *a],
+            ["--transcript", "--reviewed", review, *a],
+            ["--transcript", "--reviewed", review, "--reviewed", review, *a, *b],
+            ["--transcript", "--transcript", *a],
+            ["--transcript", *a, *a],
+        ):
+            self.data(*share, *args, fail=True)
+        self.data(*export, "bad.json", "--transcript", "--transcript", *a, fail=True)
+        self.assertFalse((self.root / "bad.json").exists())
+        self.data("share", self.store, "out.txt", "--scope", "attic", "--transcript", *a, fail=True)
+        self.ingest(thread("One"), thread(PRIVATE, "attic"))
+        self.data(*share, "--transcript", "--reviewed", review, *a, *b, fail=True)
+        self.assertFalse((self.root / "out.txt").exists())
+
+    def test_transcript_branch_links_are_local_to_each_selected_snapshot(self):
+        parents = []
+        for body in ("Public", PRIVATE):
+            doc = branch()
+            doc["current_node"] = "base"
+            doc["mapping"]["base"]["message"] = {
+                "id": "first", "author": {"role": "user"},
+                "content": {"content_type": "text", "parts": [body]}}
+            parent, child = self.ingest(doc, product="chatgpt")
+            parents.append(parent["version"])
+        args = ["--transcript", "--select", child["version"]]
+        self.data("export", self.store, "one.json", *args)
+        raw = (self.root / "one.json").read_bytes()
+        self.assertNotIn(b"base", raw)
+        self.assertNotIn(PRIVATE.encode(), raw)
+        self.data("share", self.store, "out.txt", "--scope", "mill", *args, "--select", parents[0])
+        raw = (self.root / "out.txt").read_bytes()
+        self.assertNotIn(PRIVATE.encode(), raw)
+        child, parent = json.loads(raw)["records"]
+        self.assertEqual(len(child["sources"]), 2)
+        for ref in child["sources"]:
+            for field in ("parent_id", "current_node"):
+                if ref["source_sha256"] == parent["sources"][0]["source_sha256"]:
+                    self.assertEqual(ref[field], "base")
+                else:
+                    self.assertIsNone(ref[field])
+                    self.assertTrue(ref[field + "_withheld"])
 
     def test_unselected_branch_ids_stay_private_on_replay(self):
         doc = branch()
@@ -342,13 +459,19 @@ class DataTests(unittest.TestCase):
         self.assertEqual(self.versions(), [])
 
     def test_share_limit_counts_the_complete_utf8_packet(self):
+        self.check_share_limit()
+
+    def test_transcript_share_limit_counts_the_complete_utf8_packet(self):
+        self.check_share_limit("--transcript")
+
+    def check_share_limit(self, *options):
         # Measure the envelope with one multibyte character, then pad with ASCII.
         padding = 0
         for limit in (None, 65536, 65537):
             body = "\u266b" + "x" * padding
             version = self.accept(body)
             path = self.root / f"packet-{limit}.json"
-            self.data("export", self.store, path, "--select", version)
+            self.data("export", self.store, path, "--select", version, *options)
             raw = path.read_bytes()
             self.assertEqual(json.loads(raw)["records"][0]["parts"], [body])
             if limit is None:
@@ -356,7 +479,7 @@ class DataTests(unittest.TestCase):
                 continue
             self.assertEqual(len(raw), limit)
             target = path.with_suffix(".txt")
-            self.data("share", self.store, target, "--scope", "mill", "--select", version,
+            self.data("share", self.store, target, "--scope", "mill", "--select", version, *options,
                       fail=limit > 65536)
             if limit == 65536:
                 self.assertEqual(target.read_bytes(), raw)
