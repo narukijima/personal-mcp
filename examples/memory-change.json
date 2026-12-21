@@ -1,0 +1,35 @@
+[
+  {
+    "op": "save",
+    "id": "revision",
+    "record": {
+      "product": "direct",
+      "thread_id": "garden",
+      "message_id": "note-18",
+      "role": "user",
+      "parts": ["I now choose oak for the gate instead of cedar."],
+      "created_at": "2024-03-04T10:00:00Z"
+    },
+    "start": 0,
+    "quote": "I now choose oak for the gate instead of cedar."
+  },
+  {
+    "op": "decide",
+    "id": "gate-two",
+    "project": "garden",
+    "item": "gate",
+    "action": "replace",
+    "targets": ["gate-one"],
+    "value": "oak",
+    "start": "2024-03-04T10:00:00Z",
+    "sources": ["revision"]
+  },
+  {
+    "op": "grant",
+    "decision": "gate-two",
+    "profile": "reader",
+    "purpose": "planning",
+    "features": ["current", "history", "diff"],
+    "start": "2024-03-04T10:00:00Z"
+  }
+]

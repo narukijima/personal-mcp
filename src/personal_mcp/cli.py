@@ -39,6 +39,9 @@ def main() -> int:
     )
     parser.add_argument("--project", action="append", required=True, help="Project identifier")
     mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--memory", action="append", help="Registered private memory")
+    parser.add_argument("--profile", action="append", help="Fixed recipient for --memory")
+    parser.add_argument("--purpose", action="append", help="Fixed purpose for --memory")
     mode.add_argument("--store", action="append", help="Private conversation store (.json)")
     parser.add_argument("--allow", action="append", help="Search selection (.json) for --store")
     parser.add_argument("--reviewed", action="append", help="SHA-256 of that reviewed selection")
@@ -58,7 +61,22 @@ def main() -> int:
         title = _title(name)
         search = None
         records = {}
-        if args.store:
+        memory = None
+        if not args.memory and (args.profile or args.purpose):
+            raise ValueError
+        if args.memory:
+            from .memory_store import current, locked
+
+            name, = args.memory
+            profile, = args.profile or []
+            purpose, = args.purpose or []
+            if args.allow or args.reviewed or not all(
+                    IDENTIFIER.fullmatch(k) for k in (name, profile, purpose)):
+                raise ValueError
+            with locked(name) as handles:
+                current(*handles)
+                memory = (name, handles[2]["uid"], project, profile, purpose)
+        elif args.store:
             from .search import Search
 
             store, = args.store
@@ -77,7 +95,7 @@ def main() -> int:
     try:
         from .server import serve
 
-        asyncio.run(serve(project, title, records, search))
+        asyncio.run(serve(project, title, records, search, memory))
     except KeyboardInterrupt:
         return 130
     except Exception:

@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "personal-mcp"
-version = "0.3.0"
-description = "Read selected local records and bundled skills over MCP stdio."
+version = "0.4.0"
+description = "Read approved memory, local records and bundled skills over MCP stdio."
 readme = "README.md"
 authors = [{name = "Naru Kijima"}]
 requires-python = ">=3.11"
@@ -17,6 +17,7 @@ dependencies = ["mcp==2.3.0"]
 Repository = "https://github.com/narukijima/personal-mcp"
 
 [project.scripts]
+personal-memory = "personal_mcp.memory_cli:main"
 personal-mcp = "personal_mcp.cli:main"
 personal-data = "personal_mcp.data:main"
 

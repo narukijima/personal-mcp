@@ -15,6 +15,11 @@ text. You can check the source yourself.
 
 **Local stdio · macOS and Linux · Python 3.11+ · MIT**
 
+**Want a decision to carry over to another assistant?** [Try Personal Memory](MEMORY.md).
+Approve a specific passage, record your decision and choose who may read it
+for which purpose. Ask what changed, including corrections recorded later.
+This optional mode requires a trusted local launcher and a separate recovery witness.
+
 **Looking for a past decision?** [Search selected conversations](SEARCH.md)
 across apps. Follow an excerpt to the exact revision, check the speaker
 label and date, and look for corrections. Search runs locally over the
@@ -24,8 +29,8 @@ versions you approve at startup.
 two fictional conversations. Keep the original words and speaker labels,
 follow a correction across apps and share just the versions you choose.
 Use `--transcript` on both export and share for a shorter reading copy.
-The full export remains available for checking the import history. Only
-the local `personal-data` command writes files. MCP stays read-only.
+The full export remains available for checking the import history. The importer and the separate
+`personal-memory` command write locally. MCP stays read-only.
 
 ## Try it with fictional notes
 
@@ -137,7 +142,8 @@ for extra details or commitments at the end of a story.
 In file mode the server exposes three read-only tools.
 [Search mode](SEARCH.md) replaces listing and file reads with
 `search_records` and `read_version`. The test suite exercises MCP
-protocol versions `2025-11-25` and `2026-07-28`.
+protocol versions `2025-11-25` and `2026-07-28`. [Memory mode](MEMORY.md)
+exposes `memory_state`, `memory_diff` and `read_skill` on a separate connection.
 
 | Tool | Example arguments | Result |
 | --- | --- | --- |
