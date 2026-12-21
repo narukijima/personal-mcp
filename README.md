@@ -15,6 +15,11 @@ text. You can check the source yourself.
 
 **Local stdio · macOS and Linux · Python 3.11+ · MIT**
 
+**Looking for a past decision?** [Search selected conversations](SEARCH.md)
+across apps. Follow an excerpt to the exact revision, check the speaker
+label and date, and look for corrections. Search runs locally over the
+versions you approve at startup.
+
 **Have a conversation export?** [Try the offline importer](DATA.md) with
 two fictional conversations. Keep the original words and speaker labels,
 follow a correction across apps and share just the versions you choose.
@@ -129,7 +134,9 @@ for extra details or commitments at the end of a story.
 
 ## What the assistant can see
 
-The server exposes three read-only tools. The test suite exercises MCP
+In file mode the server exposes three read-only tools.
+[Search mode](SEARCH.md) replaces listing and file reads with
+`search_records` and `read_version`. The test suite exercises MCP
 protocol versions `2025-11-25` and `2026-07-28`.
 
 | Tool | Example arguments | Result |

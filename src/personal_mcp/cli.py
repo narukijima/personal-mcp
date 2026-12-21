@@ -38,8 +38,12 @@ def main() -> int:
         description="Serve selected local records over MCP stdio.",
     )
     parser.add_argument("--project", action="append", required=True, help="Project identifier")
-    parser.add_argument(
-        "--file", action="append", required=True, metavar="ID=PATH",
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--store", action="append", help="Private conversation store (.json)")
+    parser.add_argument("--allow", action="append", help="Search selection (.json) for --store")
+    parser.add_argument("--reviewed", action="append", help="SHA-256 of that reviewed selection")
+    mode.add_argument(
+        "--file", action="append", metavar="ID=PATH",
         help="One local .md or .txt record (repeatable)",
     )
     parser.add_argument("--name", action="append", help="Display title (default: Personal MCP)")
@@ -52,15 +56,28 @@ def main() -> int:
         if not IDENTIFIER.fullmatch(project):
             raise ValueError
         title = _title(name)
-        records = allowlist(args.file)
-    except (ValueError, OSError):
+        search = None
+        records = {}
+        if args.store:
+            from .search import Search
+
+            store, = args.store
+            allow, = args.allow or []
+            reviewed, = args.reviewed or []
+            search = Search(project, store, allow, reviewed)
+        else:
+            if args.allow or args.reviewed:
+                raise ValueError
+            records = allowlist(args.file)
+    except (ValueError, OSError, TypeError, LookupError, OverflowError, RecursionError,
+            MemoryError, argparse.ArgumentError):
         print("Invalid configuration or unavailable record. See --help.", file=sys.stderr)
         return 2
 
     try:
         from .server import serve
 
-        asyncio.run(serve(project, title, records))
+        asyncio.run(serve(project, title, records, search))
     except KeyboardInterrupt:
         return 130
     except Exception:

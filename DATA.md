@@ -200,6 +200,13 @@ reviewed files if you need an exact snapshot. Later imports can add sources.
 Switching formats requires a new review because `--reviewed` checks the
 exact bytes to be shared.
 
+## Search selected revisions
+
+[Search mode](SEARCH.md) uses this same store with a separate reviewed
+selection. Each approved version can have its own project, verified poster
+status and links to other approved revisions. No sharing copy is required.
+After any store change, review the selection again and restart the server.
+
 ## Local safeguards and limits
 
 - Use a trusted local directory, outside source control and shared folders.
